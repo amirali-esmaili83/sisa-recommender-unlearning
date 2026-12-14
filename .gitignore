@@ -1,0 +1,4 @@
+.venv/
+ratings.dat
+__pycache__/
+*.pyc
