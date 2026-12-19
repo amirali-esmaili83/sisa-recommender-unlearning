@@ -113,7 +113,7 @@ def evaluate_baseline(validation_data, user_mean_ratings):
     return rmse, mae
 
 
-def main(file_path="ratings.dat"):
+def main(file_path="data/ratings.dat"):
     user_interactions = load_ratings(file_path)
     statistics = calculate_statistics(user_interactions)
     for label, value in statistics.items():

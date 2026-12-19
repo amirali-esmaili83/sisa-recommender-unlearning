@@ -1,4 +1,9 @@
 .venv/
-ratings.dat
+data/
+checkpoints/
+results/
+*.pt
+*.pth
+.env
 __pycache__/
 *.pyc

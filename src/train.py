@@ -1,14 +1,15 @@
 import torch
+import yaml
 from torch.utils.data import DataLoader, TensorDataset
 
-from data_loader import (
+from src.data_loader import (
     build_id_mappings,
     calculate_statistics,
     index_interactions,
     load_ratings,
     split_data,
 )
-from model import MatrixFactorization
+from src.model import MatrixFactorization
 
 
 def build_train_loader(indexed_train_data, batch_size):
@@ -56,8 +57,39 @@ def print_diagnostics(loader, batch, model, predictions):
     print("Movie gradients:", model.movie_embedding.weight.grad.shape)
 
 
-def main(file_path="ratings.dat"):
-    user_interactions = load_ratings(file_path)
+def load_config(config_path):
+    with open(config_path, "r", encoding="utf-8") as config_file:
+        config = yaml.safe_load(config_file)
+
+    return config
+
+
+def main(config_path="configs/config.yaml"):
+    config = load_config(config_path)
+
+    seed = config["experiment"]["seed"]
+    dataset_path = config["data"]["dataset_path"]
+    embedding_dim = config["model"]["embedding_dim"]
+    batch_size = config["training"]["batch_size"]
+    learning_rate = config["training"]["learning_rate"]
+    epochs = config["training"]["epochs"]
+    num_shards = config["sisa"]["num_shards"]
+    num_slices = config["sisa"]["num_slices"]
+
+    print("Seed:", seed)
+    print("Embedding dimension:", embedding_dim)
+    print("Batch size:", batch_size)
+    print("Learning rate:", learning_rate)
+    print("Epochs:", epochs)
+    print("Number of shards:", num_shards)
+    print("Number of slices:", num_slices)
+
+    torch.manual_seed(seed)
+
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+    user_interactions = load_ratings(dataset_path)
     for label, value in calculate_statistics(user_interactions).items():
         print(f"{label}:", value)
     if not user_interactions:
@@ -66,17 +98,17 @@ def main(file_path="ratings.dat"):
     train_data, _, _ = split_data(user_interactions)
     user_to_index, movie_to_index = build_id_mappings(train_data)
     indexed_train_data = index_interactions(train_data, user_to_index, movie_to_index)
-    train_loader = build_train_loader(indexed_train_data, batch_size=1024)
+    train_loader = build_train_loader(indexed_train_data, batch_size=batch_size)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     batch = tuple(tensor.to(device) for tensor in next(iter(train_loader)))
     model = MatrixFactorization(
         num_users=len(user_to_index),
         num_movies=len(movie_to_index),
-        embedding_dim=64,
+        embedding_dim=embedding_dim,
     ).to(device)
     criterion = torch.nn.MSELoss()
-    optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
+    optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate)
 
     predictions, loss_before, loss_after = train_one_batch(model, batch, optimizer, criterion)
     print("Device:", device)
